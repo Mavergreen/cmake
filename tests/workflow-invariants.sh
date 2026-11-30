@@ -14,13 +14,13 @@ printf '%s\n' "$code" | awk '/^  pull_request:/{f=1;next} f&&/branches:/{print;e
   || fail "release.yml must build pull requests to main: Renovate's automerge waits on that check"
 printf '%s\n' "$code" | awk '/^  push:/{f=1;next} f&&/branches/{print;exit}' | grep -q "branches-ignore: \['renovate/\*\*'\]" \
   || fail "release.yml must build every branch push but Renovate's: a branch goes green before main does"
-ver="$(job ver)"
-printf '%s\n' "$ver" | grep -q 'runs-on: ubuntu-latest' || fail "the ver job must run on Linux: macOS runners are scarce"
+ver="$(job version-check)"
+printf '%s\n' "$ver" | grep -q 'runs-on: ubuntu-latest' || fail "version-check must run on Linux: macOS runners are scarce"
 printf '%s\n' "$ver" | grep -q 'release-needed.sh' || fail "a dispatch that is not a repackage must publish only a declared state no release carries (release-needed.sh)"
 printf '%s\n' "$code" | awk '/^  workflow_dispatch:/{f=1;next} /^  [a-z_]+:/{f=0} f' | grep -q '^      reconcile:' \
   || fail "release.yml must accept reconcile.yml's dispatch-field, reconcile=true"
 grep -q 'dispatch-field: reconcile=true' "$ROOT/.github/workflows/reconcile.yml" \
-  || fail "reconcile.yml must dispatch with reconcile=true, so ver re-asks release-needed.sh and publishes a never-released upstream as N; its default, local_release=true, would cut N+1"
+  || fail "reconcile.yml must dispatch with reconcile=true, so version-check re-asks release-needed.sh and publishes a never-released upstream as N; its default, local_release=true, would cut N+1"
 
 build="$(job build)"
 printf '%s\n' "$build" | grep -q 'runs-on: ubuntu-latest' || fail "the build job must run on Linux: it builds, tests, packages and signs both slices there, and macOS runners are scarce"
@@ -42,7 +42,7 @@ keys="$(printf '%s\n' "$build" | sed -n 's/^ *key: //p' | sort -u)"
 [ "$keys" = "$want" ] && [ "$(printf '%s\n' "$build" | grep -c '^ *key: ')" = 2 ] \
   || fail "the slice cache's restore and save keys must both hash exactly this repo's CMake inputs (UPSTREAM_VERSION, components/clang22/version, patches/**, build/*.sh), so only they rebuild CMake (got '$keys')"
 if printf '%s\n' "$build" | grep -q 'uses: actions/cache@'; then fail "the slice cache must be split into actions/cache/restore and actions/cache/save, so a publishing run can skip the restore"; fi
-printf '%s\n' "$build" | awk '/^      - /{c=0} /if: needs\.ver\.outputs\.publish != .yes./{c=1} c&&/uses: actions\/cache\/restore@/{ok=1} END{exit !ok}' \
+printf '%s\n' "$build" | awk '/^      - /{c=0} /if: needs\.version-check\.outputs\.publish != .yes./{c=1} c&&/uses: actions\/cache\/restore@/{ok=1} END{exit !ok}' \
   || fail "the slice restore must be skipped when publish is yes: a release builds fresh, never from slices an older shipyard@v1 (and its SDK pins) built"
 printf '%s\n' "$build" | grep -q 'uses: actions/cache/save@' || fail "the slice cache must be saved after the build, or no run ever restores it"
 printf '%s\n' "$build" | grep -q 'SLICE_X86_64=' && printf '%s\n' "$build" | grep -q 'SLICE_ARM64=' \
@@ -60,13 +60,13 @@ has 'check-artifact-conformance.sh' || fail "release.yml must check artifact con
 
 vm="$(job vm-test)"
 printf '%s\n' "$vm" | grep -q 'uses: Mavergreen/mavericks-vm@v1' || fail "a vm-test job must boot Mac OS X 10.9 with Mavergreen/mavericks-vm"
-printf '%s\n' "$vm" | grep -q 'needs: \[ver, build\]' || fail "vm-test must test the pkg the build job made"
+printf '%s\n' "$vm" | grep -q 'needs: \[version-check, build\]' || fail "vm-test must test the pkg the build job made"
 printf '%s\n' "$vm" | grep -q 'installer -pkg "dist/cmake-$CMAKE_FULL_VERSION.pkg"' || fail "vm-test must install this run's pkg in the guest"
 printf '%s\n' "$vm" | grep -q 'sh tests/on-target.sh "$CMAKE_FULL_VERSION"' || fail "vm-test must run tests/on-target.sh against the installed version: it is the only run of the x86_64 cmake"
 printf '%s\n' "$vm" | grep -q 'packages: write' || fail "vm-test needs packages: write for mavericks-vm's shared guest cache"
 printf '%s\n' "$vm" | grep -q 'sh build/launch-updater.sh' || fail "vm-test must launch the Linux-built updater on 10.9"
 ms="$(job modern-smoke)"
-printf '%s\n' "$ms" | grep -q 'needs: \[ver, build\]' || fail "modern-smoke must test the pkg the build job made"
+printf '%s\n' "$ms" | grep -q 'needs: \[version-check, build\]' || fail "modern-smoke must test the pkg the build job made"
 printf '%s\n' "$ms" | grep -q 'installer -pkg "dist/cmake-$CMAKE_FULL_VERSION.pkg"' || fail "modern-smoke must install this run's pkg"
 printf '%s\n' "$ms" | grep -q 'sh tests/on-target.sh "$CMAKE_FULL_VERSION"' || fail "modern-smoke must run the on-target test: it is the only run of the arm64 cmake"
 printf '%s\n' "$ms" | grep -q 'sh build/launch-updater.sh' || fail "modern-smoke must launch the Linux-built updater on Apple Silicon"
@@ -84,7 +84,7 @@ printf '%s\n' "$pn" | grep -q 'modern-smoke' || fail "publish must wait for mode
 job retry | grep -q 'uses: Mavergreen/shipyard/.github/workflows/retry-release.yml@v1' || fail "a retry job must recover a publish that lost its tag"
 req="$(job required)"
 printf '%s\n' "$req" | grep -q 'name: required (release)' && printf '%s\n' "$req" | grep -q 'if: always()' \
-  && printf '%s\n' "$req" | grep -q 'needs: \[ver, build, vm-test, modern-smoke, scan, publish, retry\]' \
+  && printf '%s\n' "$req" | grep -q 'needs: \[version-check, build, vm-test, modern-smoke, scan, publish, retry\]' \
   && printf '%s\n' "$req" | grep -q 'uses: Mavergreen/shipyard/.github/actions/required-gate@v1' \
   || fail "a 'required (release)' job must always run, need every other job and judge them with required-gate@v1"
 

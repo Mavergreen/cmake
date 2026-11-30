@@ -17,7 +17,7 @@ fi
 mode="$(sh "$REPO_ROOT/build/mode.sh")"
 # platform: clang22-cross runs only on arm64 Macs and clang22's 10.9 compiler has no AArch64 backend, so 10.9
 #           builds x86_64 alone and another host supplies arm64
-case "$mode" in cross|linux) mine="x86_64 arm64" ;; native) mine=x86_64 ;; *) echo "build: mode '$mode'" >&2; exit 2 ;; esac
+case "$mode" in modern|linux) mine="x86_64 arm64" ;; mavericks) mine=x86_64 ;; *) echo "build: mode '$mode'" >&2; exit 2 ;; esac
 CL="$(sh "$REPO_ROOT/build/fetch-clang22.sh")"
 LIPO="$CL/bin/llvm-lipo"; OTOOL="$CL/bin/llvm-otool"; export LIPO OTOOL
 

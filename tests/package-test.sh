@@ -46,7 +46,7 @@ case "$archs:$(basename "$PKG")" in
   "x86_64 arm64:cmake-$KITWARE_VERSION"-mavericks.*-x86_64-dev.pkg) fail "a universal pkg must not be named -x86_64-dev" ;;
   "x86_64 arm64:"*) want=x86_64,arm64 ;;
   x86_64:*-x86_64-dev.pkg) want=x86_64
-    [ "$mode" = native ] || fail "this host builds both slices, so its pkg must be the universal release pkg"
+    [ "$mode" = mavericks ] || fail "this host builds both slices, so its pkg must be the universal release pkg"
     echo "SKIP: $PKG is an x86_64-only dev pkg (a 10.9 build), so the release's x86_64,arm64 host check did not run" ;;
   *) fail "$(basename "$PKG") carries '$archs': a release pkg is x86_64 and arm64, and an x86_64-only one is named -x86_64-dev" ;;
 esac

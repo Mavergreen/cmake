@@ -51,7 +51,7 @@ build-arm64-cmake=cmake version 9
 build-x86_64-build-tool=make:GNU Make 3.81
 build-x86_64-cmake=cmake version 3.31" ] || fail "build.sh must record each slice's own tools: $(cat "$t/root/mavergreen-cmake/build-tools.txt")"
 rm -f "$t/calls"/* "$t/merge"
-run native >/dev/null || fail "build.sh failed in native mode"
+run mavericks >/dev/null || fail "build.sh failed in mavericks mode"
 [ "$(ls "$t/calls" | xargs)" = x86_64 ] || fail "a 10.9 build makes x86_64 alone (built: $(ls "$t/calls" | xargs))"
 if grep -q INSTALL_NAME_TOOL "$t/calls/x86_64"; then fail "only Linux names clang22's install_name_tool"; fi
 echo "PASS: linux-slices"
