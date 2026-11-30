@@ -39,7 +39,7 @@ find "$pr" -name '._*' -delete
 #       shadow a cmake the user already has
 sh "$SHIPYARD_SCRIPTS/stage_product.sh" --stage "$pr" --product "$SHORT" --name "CMake for Mavericks" \
   --version "$VER" --scripts-out "$scr" --exclude bin/cmake --exclude bin/ctest --exclude bin/cpack \
-  --updater-app "$app"
+  --slim-host 'bin/*' --updater-app "$app"
 sh "$SHIPYARD_SCRIPTS/build_component_pkg.sh" --root "$pr" --identifier "$IDENTIFIER" --version "$VER" \
   --install-location / --scripts "$scr" --out "$comp" >/dev/null
 pkg="$(cd "$OUT" && pwd)/$SHORT-$VER$suffix.pkg"
