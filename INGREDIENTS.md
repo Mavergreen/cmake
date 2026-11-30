@@ -48,6 +48,10 @@ Neither slice runs on the Linux build host. The `vm-test` job boots Mac OS X 10.
 check-only. The `modern-smoke` job installs the pkg on an Apple Silicon runner and does the same with the
 arm64 slice. Publishing waits for both.
 
+## Versioning
+
+- port
+
 ## Declared state
 
 - upstream: UPSTREAM_VERSION

@@ -18,7 +18,7 @@ t="$(mktemp -d "${TMPDIR:-/tmp}/cmake-tree-test.XXXXXX")"; trap 'rm -rf "$t"' EX
 archs="$("$LIPO" -info "$C" | sed -n 's/.*: //p' | xargs)"
 case "$archs" in
   "x86_64 arm64") ;;
-  x86_64) [ "$(sh "$ROOT/build/mode.sh")" = native ] \
+  x86_64) [ "$(sh "$ROOT/build/mode.sh")" = mavericks ] \
             || fail "bin/cmake is x86_64 alone, but this host builds both slices"
           echo "SKIP: $T has no arm64 slice (a 10.9 build makes x86_64 alone), so the universal and arm64 checks did not run" ;;
   *) fail "bin/cmake must be x86_64 and arm64 (got '$archs')" ;;
