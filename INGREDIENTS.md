@@ -57,6 +57,10 @@ arm64 slice. Publishing waits for both.
 - upstream: UPSTREAM_VERSION
 - clang22: components/clang22/version
 
+## Trust
+
+- trust: none: its bundled curl is built without TLS
+
 ## Conformance deviations
 
 - arm64:usr/local/mavergreen/cmake/bin/*: developers and CI on Apple Silicon run this CMake to build Mavericks artifacts, so the pkg carries an arm64 (11.0) slice beside the x86_64 (10.9) one. Revisit when nothing that produces Mavericks artifacts runs on arm64.
