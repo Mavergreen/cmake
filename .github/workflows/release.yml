@@ -226,7 +226,7 @@ jobs:
 
   modern-smoke:
     needs: [version-check, build]
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || startsWith(github.head_ref, 'renovate/')
+    if: needs.version-check.outputs.publish == 'yes'
     runs-on: macos-26
     timeout-minutes: 20
     steps:
