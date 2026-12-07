@@ -74,7 +74,8 @@ guard="github.event_name != 'pull_request' || github.event.pull_request.head.rep
 for j in vm-test modern-smoke; do
   jj="$(job "$j")"
   if printf '%s\n' "$jj" | grep -q 'continue-on-error'; then fail "$j must fail the run when it fails: no continue-on-error on the job or a step"; fi
-  [ "$(printf '%s\n' "$jj" | sed -n 's/^    if: //p')" = "$guard" ] || fail "$j may skip only a fork's pull request: its if: must be the fork-PR guard alone"
+  want="$guard"; [ "$j" != modern-smoke ] || want="needs.version-check.outputs.publish == 'yes'"
+  [ "$(printf '%s\n' "$jj" | sed -n 's/^    if: //p')" = "$want" ] || fail "$j's if: must be exactly: $want (modern-smoke runs only in a run that publishes)"
   if printf '%s\n' "$jj" | grep -q -e '^      - if: ' -e '^        if: '; then fail "$j's steps run unconditionally: a skipped step is a smoke that did not run"; fi
 done
 if has 'secrets: inherit'; then fail "no job inherits every secret: the signing key reaches the build's signing step and scan alone"; fi
