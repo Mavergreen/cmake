@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       reconcile:
-        description: "Set by the nightly reconcile backstop: publish only if no release carries this declared state"
+        description: "Set by the nightly reconcile backstop; decided like a push (release-decision.sh)"
         type: boolean
         default: false
 
@@ -45,30 +45,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
-          full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product cmake --mode "$mode")"
-          minted=no; git rev-parse -q --verify "refs/tags/$full" >/dev/null && minted=yes
-          rel=no
-          # spec: SKILL.md "Release workflow" -- only a push to main or an explicit dispatch publishes
-          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
-            push:refs/heads/main)
-              if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
-            workflow_dispatch:*)
-              if [ "$mode" = local ] || [ "$minted" = no ]; then
-                rel=yes
-              else
-                # spec: SKILL.md "A release is a declared state, not an event" -- a dispatch that is not a
-                #       repackage publishes only a declared state no release carries yet, as N+1
-                digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
-                answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$full" --repo "$GITHUB_REPOSITORY")"
-                echo "release-needed: $answer"
-                if [ "$answer" = PUBLISH ]; then
-                  mode=local
-                  full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product cmake --mode "$mode")"
-                  rel=yes
-                fi
-              fi ;;
-          esac
+          # spec: SKILL.md "A release is a declared state, not an event" -- one decision for push, dispatch
+          #       and reconcile alike (shipyard QUEUE 230, release-decision.sh)
+          sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product cmake --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/decision"
+          echo "::notice title=release decision::$(tr '\n' ' ' < "$RUNNER_TEMP/decision")"   # an annotation shows before the run ends
+          cat "$RUNNER_TEMP/decision"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
+          full="$(get version)"; rel="$(get publish)"; mode="$(get mode)"
           sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product cmake --version "$full" --sha "$GITHUB_SHA" \
             --mode "$mode" --publishing "$rel"
           { echo "full=$full"; echo "release=$rel"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"

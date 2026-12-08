@@ -16,11 +16,12 @@ printf '%s\n' "$code" | awk '/^  push:/{f=1;next} f&&/branches/{print;exit}' | g
   || fail "release.yml must build every branch push but Renovate's: a branch goes green before main does"
 ver="$(job version-check)"
 printf '%s\n' "$ver" | grep -q 'runs-on: ubuntu-latest' || fail "version-check must run on Linux: macOS runners are scarce"
-printf '%s\n' "$ver" | grep -q 'release-needed.sh' || fail "a dispatch that is not a repackage must publish only a declared state no release carries (release-needed.sh)"
+printf '%s\n' "$code" | grep -q 'release-decision.sh' || fail "push, dispatch and reconcile must publish by one decision, release-decision.sh"
+[ ! -e "$ROOT/.github/workflows/repackage-on-ingredient-bump.yml" ] || fail "no repackage caller: the push run is the one publisher"
 printf '%s\n' "$code" | awk '/^  workflow_dispatch:/{f=1;next} /^  [a-z_]+:/{f=0} f' | grep -q '^      reconcile:' \
   || fail "release.yml must accept reconcile.yml's dispatch-field, reconcile=true"
 grep -q 'dispatch-field: reconcile=true' "$ROOT/.github/workflows/reconcile.yml" \
-  || fail "reconcile.yml must dispatch with reconcile=true, so version-check re-asks release-needed.sh and publishes a never-released upstream as N; its default, local_release=true, would cut N+1"
+  || fail "reconcile.yml must dispatch with reconcile=true, which release-decision.sh decides like a push"
 
 build="$(job build)"
 printf '%s\n' "$build" | grep -q 'runs-on: ubuntu-latest' || fail "the build job must run on Linux: it builds, tests, packages and signs both slices there, and macOS runners are scarce"
