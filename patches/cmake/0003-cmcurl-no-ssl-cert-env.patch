@@ -1,0 +1,30 @@
+CMake's cmCurlSetCAInfo (Source/cmCurl.cxx) reads SSL_CERT_FILE and SSL_CERT_DIR itself and passes them to
+curl as the certificates to trust when no TLS_CAINFO is given. openssl35 ignores both, as ca-certs'
+CONSUMER.md requires of every family product (no environment overrides of trust), and this branch would
+bring them back as explicit anchors. This patch removes it; an explicit TLS_CAINFO or CMAKE_TLS_CAINFO
+still applies. Keep it while the family honours no environment override of trust.
+
+--- a/Source/cmCurl.cxx
++++ b/Source/cmCurl.cxx
+@@ -132,21 +132,10 @@
+   if (!curlVersion || curlVersion->ssl_version == nullptr) {
+     return e;
+   }
+-  std::string env_ca;
+   if (!cafile.empty()) {
+     ::CURLcode res = ::curl_easy_setopt(curl, CURLOPT_CAINFO, cafile.c_str());
+     check_curl_result(res, "Unable to set TLS/SSL Verify CAINFO: ");
+   }
+-  /* Honor the user-configurable OpenSSL environment variables. */
+-  else if (cmSystemTools::GetEnv("SSL_CERT_FILE", env_ca) &&
+-           cmSystemTools::FileExists(env_ca, true)) {
+-    ::CURLcode res = ::curl_easy_setopt(curl, CURLOPT_CAINFO, env_ca.c_str());
+-    check_curl_result(res, "Unable to set TLS/SSL Verify CAINFO: ");
+-  } else if (cmSystemTools::GetEnv("SSL_CERT_DIR", env_ca) &&
+-             cmSystemTools::FileIsDirectory(env_ca)) {
+-    ::CURLcode res = ::curl_easy_setopt(curl, CURLOPT_CAPATH, env_ca.c_str());
+-    check_curl_result(res, "Unable to set TLS/SSL Verify CAINFO: ");
+-  }
+ #ifdef CMAKE_FIND_CAFILE
+ #  define CMAKE_CAFILE_FEDORA "/etc/pki/tls/certs/ca-bundle.crt"
+   else if (cmSystemTools::FileExists(CMAKE_CAFILE_FEDORA, true)) {

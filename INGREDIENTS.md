@@ -23,9 +23,25 @@ own file vouches for a version nobody here has seen yet, so a Renovate bump need
 
 ## Source changes
 
-One, `patches/cmake/0001-libuv-darwin-mmsg-needs-10.10.patch`: CMake's bundled libuv gates its batched
-UDP path on 10.7, but `recvmsg_x`/`sendmsg_x` arrived in 10.10. It is filed upstream. Delete it when
-a CMake release carries the fix.
+Five, in `patches/cmake/`:
+
+- `0001-libuv-darwin-mmsg-needs-10.10.patch`: CMake's bundled libuv gates its batched UDP path on 10.7, but
+  `recvmsg_x`/`sendmsg_x` arrived in 10.10. It is filed upstream. Delete it when a CMake release carries
+  the fix.
+- `0002-cmcurl-openssl-without-sectrust.patch`: the bundled curl turns on Apple's verifier (SecTrust)
+  whenever it uses OpenSSL on Apple, which would take trust decisions away from openssl35's default store.
+  Keep it while cmcurl forces SecTrust under OpenSSL.
+- `0003-cmcurl-no-ssl-cert-env.patch`: CMake itself reads `SSL_CERT_FILE` and `SSL_CERT_DIR` and hands them
+  to curl as anchors; ca-certs' CONSUMER.md forbids environment overrides of trust. An explicit
+  `TLS_CAINFO` still applies. Keep it while the family honours no such override.
+- `0004-cmcurl-ca-fallback-reaches-curl.patch`: CMake's bundled curl never defines `CURL_CA_FALLBACK`, so
+  with no CA file compiled in it trusts nothing instead of openssl35's default store. Offer it upstream;
+  delete it when a CMake release passes the option through.
+- `0005-cmcurl-no-absent-store-env.patch`: with ca-certs absent (the archive's `deps/ca-certs` refused and
+  none installed), OpenSSL's default paths are upstream's and read `SSL_CERT_FILE` and `SSL_CERT_DIR`; curl's
+  fallback now loads them only when openssl35 holds ca-certs' compiled trust, so cmake then trusts nothing
+  but an explicit `TLS_CAINFO`. The family curl carries the same (its 0004). Keep it until openssl35 offers a
+  supported compiled-only default loader.
 
 ## Build
 

@@ -20,6 +20,7 @@ mode="$(sh "$REPO_ROOT/build/mode.sh")"
 case "$mode" in modern|linux) mine="x86_64 arm64" ;; mavericks) mine=x86_64 ;; *) echo "build: mode '$mode'" >&2; exit 2 ;; esac
 CL="$(sh "$REPO_ROOT/build/fetch-clang22.sh")"
 LIPO="$CL/bin/llvm-lipo"; OTOOL="$CL/bin/llvm-otool"; export LIPO OTOOL
+OSSL=""
 
 slice() {  # $1 = arch, $2 = prefix
   sdk="$(sh "$SHIPYARD_SCRIPTS/fetch_sdk.sh" --arch "$1")"
@@ -28,6 +29,7 @@ slice() {  # $1 = arch, $2 = prefix
   set -- "$1" "$2" -DCMAKE_AR="$CL/bin/llvm-ar" -DCMAKE_RANLIB="$CL/bin/llvm-ranlib" \
     -DCMAKE_STRIP="$CL/bin/llvm-strip" -DCMAKE_TAPI=/usr/bin/false
   sa="$1"; p="$2"; shift 2
+  [ -n "$OSSL" ] || OSSL="$(sh "$REPO_ROOT/build/fetch-deps.sh" openssl35)"
   if [ "$mode" = linux ]; then set -- "$@" -DCMAKE_INSTALL_NAME_TOOL="$CL/bin/llvm-install-name-tool" -DCMAKE_NM="$CL/bin/llvm-nm"; fi
   if [ "$sa" = arm64 ]; then
     # spec: INGREDIENTS.md "Conformance deviations" -- clang22-cross's clang.cfg targets x86_64 10.9 and its
@@ -35,12 +37,12 @@ slice() {  # $1 = arch, $2 = prefix
     CC="$CL/bin/clang" CXX="$CL/bin/clang++" CFLAGS=--no-default-config \
       CXXFLAGS="--no-default-config -nostdinc++ -isystem $sdk/usr/include/c++/v1" \
       LDFLAGS="-fuse-ld=lld --ld-path=$CL/bin/ld64.lld -Wl,-dead_strip_dylibs" \
-      sh "$REPO_ROOT/build/build-cmake.sh" --arch arm64 --min-os 11.0 --sysroot "$sdk" --prefix "$p" \
+      sh "$REPO_ROOT/build/build-cmake.sh" --arch arm64 --min-os 11.0 --sysroot "$sdk" --openssl "$OSSL" --prefix "$p" \
         --tools-out "$p.build-tools.txt" -- "$@" \
         -DCMAKE_C_COMPILER_TARGET=arm64-apple-macos11.0 -DCMAKE_CXX_COMPILER_TARGET=arm64-apple-macos11.0
   else
     CC="$CL/bin/clang" CXX="$CL/bin/clang++" \
-      sh "$REPO_ROOT/build/build-cmake.sh" --arch x86_64 --min-os 10.9 --sysroot "$sdk" --prefix "$p" \
+      sh "$REPO_ROOT/build/build-cmake.sh" --arch x86_64 --min-os 10.9 --sysroot "$sdk" --openssl "$OSSL" --prefix "$p" \
         --tools-out "$p.build-tools.txt" -- "$@"
   fi
 }

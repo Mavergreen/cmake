@@ -40,8 +40,8 @@ for f in $(find "$T" -type f \( -perm -u+x -o -name "*.dylib" -o -name "*.so" \)
   "$LIPO" -info "$f" >/dev/null 2>&1 || continue
   n=$((n + 1))
   for a in $archs; do
-    bad="$("$OBJDUMP" --macho --arch="$a" --dylibs-used "$f" | sed 1d | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/' || true)"
-    [ -z "$bad" ] || fail "${f#"$T"/} ($a) links outside /usr/lib and /System: $bad"
+    bad="$("$OBJDUMP" --macho --arch="$a" --dylibs-used "$f" | sed 1d | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/' -e '^@rpath/libssl\.3\.dylib$' -e '^@rpath/libcrypto\.3\.dylib$' || true)"
+    [ -z "$bad" ] || fail "${f#"$T"/} ($a) links outside /usr/lib, /System and openssl35: $bad"
   done
 done
 [ "$n" -ge 3 ] || fail "found $n Mach-O files under $T; cmake, ctest and cpack at least"

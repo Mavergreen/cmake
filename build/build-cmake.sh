@@ -1,6 +1,6 @@
 #!/bin/sh
 # platform: host-agnostic
-#   usage: build-cmake.sh --arch x86_64|arm64 --min-os VER --prefix DIR --sysroot DIR [--jobs N] [--tools-out FILE] [-- CMAKE-ARG...]
+#   usage: build-cmake.sh --arch x86_64|arm64 --min-os VER --prefix DIR --sysroot DIR --openssl DIR [--jobs N] [--tools-out FILE] [-- CMAKE-ARG...]
 #          build-cmake.sh --fetch-only --dest DIR          (download + verify only; prints the path)
 #          Builds ONE slice of CMake (one arch, one deployment floor) into a prefix, from Kitware's
 #          SOURCE tarball for UPSTREAM_VERSION, verified against the release's own
@@ -11,13 +11,14 @@
 #          -- reach the configure. LIPO and OTOOL name the Mach-O readers (default lipo, otool).
 #          KITWARE_URL_BASE overrides the download base (default
 #          https://github.com/Kitware/CMake/releases/download). --sysroot DIR is required (the pinned
-#          SDK: fetch_sdk.sh --arch <arch>) and is passed through as CMAKE_OSX_SYSROOT.
+#          SDK: fetch_sdk.sh --arch <arch>) and is passed through as CMAKE_OSX_SYSROOT. --openssl DIR is
+#          required: openssl35's tree (fetch-deps.sh openssl35), whose libssl and libcrypto curl links.
 # platform: CMake is an ordinary CMake project, so another cmake can build it; CMake's own
 #           ./bootstrap first compiles a stage-0 cmake that must RUN on this host, which a cross
 #           slice cannot without Rosetta, and macOS 28 removes Rosetta.
 set -eu
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ARCH=""; MINOS=""; PREFIX=""; JOBS=""; FETCH_ONLY=""; DEST=""; SYSROOT=""; TOOLS_OUT=""
+ARCH=""; MINOS=""; PREFIX=""; OPENSSL=""; JOBS=""; FETCH_ONLY=""; DEST=""; SYSROOT=""; TOOLS_OUT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --arch) ARCH="$2"; shift 2;;
@@ -25,6 +26,7 @@ while [ $# -gt 0 ]; do
     --prefix) PREFIX="$2"; shift 2;;
     --jobs) JOBS="$2"; shift 2;;
     --sysroot) SYSROOT="$2"; shift 2;;
+    --openssl) OPENSSL="$2"; shift 2;;
     --tools-out) TOOLS_OUT="$2"; shift 2;;
     --fetch-only) FETCH_ONLY=1; shift;;
     --dest) DEST="$2"; shift 2;;
@@ -59,8 +61,11 @@ if [ -n "$FETCH_ONLY" ]; then
   fetch_verified "$DEST"; exit 0
 fi
 
-[ -n "$ARCH" ] && [ -n "$MINOS" ] && [ -n "$PREFIX" ] && [ -n "$SYSROOT" ] \
-  || { echo "build-cmake: need --arch, --min-os, --prefix and --sysroot (the pinned SDK: fetch_sdk.sh --arch <arch>)" >&2; exit 2; }
+[ -n "$ARCH" ] && [ -n "$MINOS" ] && [ -n "$PREFIX" ] && [ -n "$SYSROOT" ] && [ -n "$OPENSSL" ] \
+  || { echo "build-cmake: need --arch, --min-os, --prefix, --sysroot (the pinned SDK: fetch_sdk.sh --arch <arch>) and --openssl (fetch-deps.sh openssl35)" >&2; exit 2; }
+for f in include/openssl/ssl.h lib/libssl.3.dylib lib/libcrypto.3.dylib; do
+  [ -f "$OPENSSL/$f" ] || { echo "build-cmake: --openssl $OPENSSL has no $f: not an openssl35 tree" >&2; exit 2; }
+done
 
 # platform: CMAKE_SYSTEM_NAME is what makes CMAKE_CROSSCOMPILING true, so CMake REFUSES to run a
 #           binary it just built for the target instead of running it and silently depending on
@@ -102,8 +107,13 @@ done
 #           and the FIND_ROOT_PATH modes back it up: libraries, headers and packages come only from
 #           the target SDK, while PROGRAM stays NEVER because the tools the build RUNS are the host's.
 #           ccmake needs curses and is not shipped, so BUILD_CursesDialog=OFF.
-# spec: README.md "No HTTPS" -- no OpenSSL means CMake's bundled curl has no macOS TLS backend, and
-#       the OS's own curl (10.9's SDK: 7.30) is too old for CMake 4.4's cmCurl.cxx, which needs 7.34+
+# spec: README.md "HTTPS" -- curl reaches TLS only through openssl35's default store (ca-certs' compiled
+#       trust): no CA file or directory compiled in, the default store as fallback, and the one rpath the
+#       standalone archive's deps/openssl35 and the pkg's link to the openssl35 product both satisfy.
+# platform: CURL_CA_BUNDLE and CURL_CA_PATH stay unset: cmcurl compiles in whatever value they hold, "none"
+#           included, before it reads "none"; at "auto" a cross build (CMAKE_CROSSCOMPILING, above) looks for
+#           neither. CMake's own CMAKE_INSTALL_RPATH_USE_LINK_PATH=ON would add the build's openssl35 directory.
+LDFLAGS="${LDFLAGS:+$LDFLAGS }-Wl,-rpath,@executable_path/../deps/openssl35/lib"; export LDFLAGS
 "$HOSTCMAKE" -S . -B "$W/build" \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" \
   -DCMAKE_BUILD_TYPE=Release \
@@ -119,7 +129,12 @@ done
   -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
   -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY \
   -DCMAKE_USE_SYSTEM_LIBRARIES=0 \
-  -DCMAKE_USE_OPENSSL=OFF \
+  -DCMAKE_USE_OPENSSL=ON \
+  -DCMAKE_INSTALL_RPATH_USE_LINK_PATH=OFF \
+  -DOPENSSL_INCLUDE_DIR="$OPENSSL/include" \
+  -DOPENSSL_SSL_LIBRARY="$OPENSSL/lib/libssl.3.dylib" \
+  -DOPENSSL_CRYPTO_LIBRARY="$OPENSSL/lib/libcrypto.3.dylib" \
+  -DCURL_CA_FALLBACK=ON \
   -DBUILD_CursesDialog=OFF \
   "-DCMAKE_IGNORE_PREFIX_PATH=/opt/pkg;/opt/local;/opt/homebrew;/usr/local;/sw" \
   -DBUILD_TESTING=OFF \
@@ -132,8 +147,8 @@ done
 #           here and fails to even launch on a box lacking that exact library at that exact path
 for f in "$PREFIX"/bin/*; do
   "${LIPO:-lipo}" -info "$f" >/dev/null 2>&1 || continue
-  bad="$("${OTOOL:-otool}" -L "$f" | sed 1d | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/' || true)"
-  [ -z "$bad" ] || { echo "build-cmake: $f links outside the OS: $bad" >&2; exit 1; }
+  bad="$("${OTOOL:-otool}" -L "$f" | sed 1d | awk '{print $1}' | grep -v -e '^/usr/lib/' -e '^/System/' -e '^@rpath/libssl\.3\.dylib$' -e '^@rpath/libcrypto\.3\.dylib$' || true)"
+  [ -z "$bad" ] || { echo "build-cmake: $f links outside the OS and openssl35: $bad" >&2; exit 1; }
   # platform: the arch reaches the compiler three ways (the -D above, CMake's Darwin defaults and
   #           clang22's clang.cfg --target=), so a dropped -D would still look green while the output
   #           became the host's arch; 10.9's lipo has no -archs, so this reads -info

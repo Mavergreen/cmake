@@ -1,0 +1,18 @@
+CMake's bundled curl (Utilities/cmcurl/CMakeLists.txt) turns on USE_APPLE_SECTRUST whenever it is built
+with OpenSSL on Apple, with a plain set() that no -D can override. In curl that hands the verdict on a
+server's chain to the OS verifier (SecTrust), which would take the decision away from openssl35's default
+store, ca-certs' compiled trust, where every family TLS client makes it. This patch drops that set(), so
+curl verifies through OpenSSL alone. Keep it while cmcurl forces SecTrust under OpenSSL.
+
+--- a/Utilities/cmcurl/CMakeLists.txt
++++ b/Utilities/cmcurl/CMakeLists.txt
+@@ -111,9 +111,6 @@
+ set(USE_WIN32_IDN OFF)
+ set(USE_WIN32_LDAP OFF CACHE INTERNAL "No curl Windows LDAP")
+ if(CURL_USE_OPENSSL)
+-  if(APPLE)
+-    set(USE_APPLE_SECTRUST ON)
+-  endif()
+ elseif(WIN32)
+   set(CURL_USE_SCHANNEL ON)
+   set(CURL_WINDOWS_SSPI ON)

@@ -1,0 +1,23 @@
+With ca-certs absent (openssl35 finds no compiled trust beside it or installed), OpenSSL's default
+paths are upstream's, which read SSL_CERT_FILE and SSL_CERT_DIR: curl's CA fallback would then trust
+whatever the environment names, though ca-certs' CONSUMER.md forbids environment overrides. This asks
+openssl35 first and loads the defaults only when its compiled trust is present; absent or broken, curl
+verifies against nothing. Explicit TLS_CAINFO still applies. The same as the family curl's patch 0004;
+keep it until openssl35 offers a supported compiled-only default loader.
+
+--- a/Utilities/cmcurl/lib/vtls/openssl.c
++++ b/Utilities/cmcurl/lib/vtls/openssl.c
+@@ -3082,7 +3082,12 @@
+   if(octx->store_is_empty) {
+     /* verifying the peer without any CA certificates does not
+        work so use OpenSSL's built-in default as fallback */
+-    X509_STORE_set_default_paths(store);
++    /* openssl-35: with ca-certs absent, the default paths are upstream's,
++       which read SSL_CERT_FILE and SSL_CERT_DIR; load them only when
++       openssl35 holds ca-certs' compiled trust */
++    extern int ossl_x509_mavergreen_trust_state(void);
++    if(ossl_x509_mavergreen_trust_state() > 0)
++      X509_STORE_set_default_paths(store);
+     infof(data, "  OpenSSL default paths (fallback)");
+     octx->store_is_empty = FALSE;
+   }

@@ -1,0 +1,19 @@
+CMake's bundled curl drops upstream curl's config-header line for CURL_CA_FALLBACK, so -DCURL_CA_FALLBACK=ON
+never reaches the C code. Built with no CA file or directory, curl then verifies against nothing: every
+HTTPS download fails, and openssl35's default store, where ca-certs' compiled trust lives, is never
+read. This patch defines it beside the CURL_CA_BUNDLE and CURL_CA_PATH definitions CMake already adds.
+Offer it upstream to CMake; delete it when a CMake release passes CURL_CA_FALLBACK through.
+
+--- a/Utilities/cmcurl/CMakeLists.txt
++++ b/Utilities/cmcurl/CMakeLists.txt
+@@ -1049,6 +1049,10 @@
+   if(CURL_CA_PATH)
+     add_definitions(-DCURL_CA_PATH="${CURL_CA_PATH}")
+   endif()
++  # Optionally fall back to OpenSSL's default store when no CA is configured.
++  if(CURL_CA_FALLBACK)
++    add_definitions(-DCURL_CA_FALLBACK=1)
++  endif()
+ 
+   if(HAVE_AWSLC OR HAVE_BORINGSSL)
+     if(NOT MSVC AND NOT ANDROID)  # AWS-LC/BoringSSL MSVC builds use native Windows threads
