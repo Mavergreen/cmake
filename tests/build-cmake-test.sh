@@ -35,9 +35,14 @@ fi
 
 if sh "$S" --arch x86_64 >/dev/null 2>&1; then echo "FAIL: --arch without --min-os/--prefix must fail"; exit 1; fi
 
+# spec: build/build-cmake.sh -- every case below must pass the usage check, so it reaches the check it means
+#       (the usage error names every option): a stub openssl35 tree satisfies --openssl
+ssl="$work/openssl35"; mkdir -p "$ssl/include/openssl" "$ssl/lib"
+: > "$ssl/include/openssl/ssl.h"; : > "$ssl/lib/libssl.3.dylib"; : > "$ssl/lib/libcrypto.3.dylib"
+
 # spec: build/build-cmake.sh -- the configure needs CMAKE_SYSTEM_VERSION as a DARWIN release, and
 #       the mapping is arithmetic on --min-os, so a floor it cannot map is refused before any download
-if msg="$(sh "$S" --arch x86_64 --min-os banana --prefix "$work/p" --sysroot "$work/sdk" 2>&1)"; then
+if msg="$(sh "$S" --arch x86_64 --min-os banana --prefix "$work/p" --sysroot "$work/sdk" --openssl "$ssl" 2>&1)"; then
   echo "FAIL: an unmappable --min-os must be refused"; exit 1
 fi
 printf '%s' "$msg" | grep -q 'min-os' || { echo "FAIL: the refusal must name --min-os; got: $msg"; exit 1; }
@@ -48,7 +53,7 @@ if [ "$(sh "$here/../build/mode.sh")" = linux ]; then host=cmake; want='no cmake
 if PATH=/usr/bin:/bin command -v "$host" >/dev/null 2>&1 || [ -e "/usr/local/mavergreen/bin/$host" ]; then
   echo "SKIP: $host is reachable from /usr/bin:/bin here, so the missing-host-cmake refusal cannot be exercised"
 else
-  if msg="$(PATH=/usr/bin:/bin sh "$S" --arch x86_64 --min-os 10.9 --prefix "$work/p" --sysroot "$work/sdk" 2>&1)"; then
+  if msg="$(PATH=/usr/bin:/bin sh "$S" --arch x86_64 --min-os 10.9 --prefix "$work/p" --sysroot "$work/sdk" --openssl "$ssl" 2>&1)"; then
     echo "FAIL: no $host must be refused"; exit 1
   fi
   printf '%s' "$msg" | grep -q "$want" \
@@ -57,7 +62,7 @@ fi
 
 # spec: build/build-cmake.sh -- a missing --sysroot must be a usage error naming --sysroot (the
 #       pinned SDK), not a silent fall-through to xcrun --show-sdk-path (the runner's SDK)
-rc=0; out="$(sh "$S" --arch arm64 --min-os 11.0 --prefix "$work/p" 2>&1)" || rc=$?
+rc=0; out="$(sh "$S" --arch arm64 --min-os 11.0 --prefix "$work/p" --openssl "$ssl" 2>&1)" || rc=$?
 [ "$rc" -eq 2 ] && printf '%s' "$out" | grep -q -- '--sysroot' \
   || { echo "FAIL: no --sysroot must be a usage error naming --sysroot (the pinned SDK), not a silent xcrun fallback; rc=$rc: $out"; exit 1; }
 
