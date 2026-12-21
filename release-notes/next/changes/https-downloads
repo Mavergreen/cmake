@@ -1,0 +1,1 @@
+CMake downloads over HTTPS, trusting what ca-certs trusts: with the pkg, that follows your keychain; the standalone archive uses the trust it was built with.
