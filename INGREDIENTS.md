@@ -43,6 +43,13 @@ Five, in `patches/cmake/`:
   but an explicit `TLS_CAINFO`. The family curl carries the same (its 0004). Keep it until openssl35 offers a
   supported compiled-only default loader.
 
+One change to a bundled product: `build/package.sh` strips the Mavergreen drop-in block (the
+`.include /usr/local/mavergreen/etc/openssl35/openssl.cnf.d` and its comment) from the archive's
+`deps/openssl35/etc/ssl/openssl.cnf` and `openssl.cnf.dist`, so an installed openssl35's settings cannot
+change the archive's TLS; `check-standalone-archive.sh` names the include an undeclared dependency.
+The pkg links the installed openssl35 whole, drop-ins included. Drop the strip when openssl35 ships a
+standalone configuration without that include (curl does the same).
+
 ## Build
 
 Each slice is configured against CMake's own `CMakeLists.txt` as a cross build (`CMAKE_SYSTEM_NAME=Darwin`),

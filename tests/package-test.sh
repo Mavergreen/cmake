@@ -35,6 +35,38 @@ stray="$(cd "$t/root" && find . -type f | sed 's|^\./||' | grep -v -e "^${PREFIX
 M="$P/mavergreen.plist"
 [ "$(pget identifier "$M")" = "$IDENTIFIER" ] || fail "the manifest's identifier must be $IDENTIFIER"
 [ "$(pget product "$M")" = "$SHORT" ] || fail "the manifest's product must be $SHORT"
+reqs="$(i=0; while r="$(pget "requires:$i" "$M" 2>/dev/null)"; do echo "${r%%>=*}"; i=$((i + 1)); done | sort | xargs)"
+[ "$reqs" = "ca-certs openssl35" ] || fail "the manifest's requires must be openssl35 and ca-certs, which the pkg's deps/ links reach (got '$reqs')"
+for s in openssl35 ca-certs; do
+  [ -L "$P/deps/$s" ] && [ "$(readlink "$P/deps/$s")" = "../../$s" ] \
+    || fail "the pkg's $PREFIX/deps/$s must be a link to ../../$s, the installed product (got '$(readlink "$P/deps/$s" 2>/dev/null || echo 'no link')')"
+done
+
+# spec: README.md "Standalone archive" -- the archive is primary; the pkg is derived from it
+set -- "$(dirname "$PKG")/$SHORT"-*-macos-*.tar.gz
+[ -f "$1" ] || fail "packaging must write the standalone archive beside $PKG (no $SHORT-*-macos-*.tar.gz)"
+[ "$#" -eq 1 ] || fail "$(dirname "$PKG") holds $# cmake archives; one build makes one"
+A="$1"
+sh "$SHIPYARD_SCRIPTS/check-standalone-archive.sh" --repo "$ROOT" --plist "$M" \
+  --bundled-list "$ROOT/packaging/$SHORT.standalone-bundled" "$A" >&2 \
+  || fail "check-standalone-archive.sh must pass $(basename "$A")"
+mkdir "$t/a"; tar -xzf "$A" -C "$t/a" || fail "the archive must unpack"
+wr="$(tar -tvzf "$A" | awk '$1 !~ /^l/ && (substr($1, 6, 1) == "w" || substr($1, 9, 1) == "w") { print $NF }' | sed 3q)"
+[ -z "$wr" ] || fail "nothing in the archive may be group- or world-writable: openssl35 then refuses its own tree and its ca-certs ($(echo $wr))"
+at="$(basename "$A")"; at="$t/a/${at%-macos-*.tar.gz}"
+[ -d "$at" ] || fail "the archive's top must be $(basename "$at")/"
+stamps="$(cd "$at" && ls -d deps/*/.mavergreen-* 2>/dev/null | xargs)"
+[ -z "$stamps" ] || fail "the archive must not carry fetch_product_tar.sh's cache stamps: $stamps"
+[ -f "$at/deps/openssl35/lib/libssl.3.dylib" ] || fail "the archive must bundle openssl35 at deps/openssl35 (no lib/libssl.3.dylib)"
+for c in openssl.cnf openssl.cnf.dist; do
+  ! grep -q '^[[:space:]]*\.include.*/usr/local/mavergreen' "$at/deps/openssl35/etc/ssl/$c" \
+    || fail "the archive's deps/openssl35/etc/ssl/$c must include nothing installed: an installed openssl35's drop-ins would change its TLS"
+done
+[ -L "$at/deps/ca-certs/var/trust/system/current" ] || fail "the archive must bundle ca-certs at deps/ca-certs, with its build-time store var/trust/system/current"
+for f in bin/cmake bin/ctest bin/cpack; do
+  cmp -s "$at/$f" "$P/$f" || fail "$f must be the same bytes in the archive and the pkg"
+done
+
 ex=""; i=0
 while e="$(pget "exports-exclude:$i" "$M" 2>/dev/null)"; do ex="$ex$e
 "; i=$((i + 1)); done
