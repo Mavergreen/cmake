@@ -68,7 +68,8 @@ openssl_bin req -config "$F/req.cnf" -x509 -new -newkey ec -pkeyopt ec_paramgen_
 up=""
 for try in 1 2 3 4 5; do
   port=$((20000 + ($$ * 7 + try * 7919) % 40000))
-  openssl_bin s_server -quiet -accept "$port" -cert "$F/leaf.pem" -key "$F/leaf.key" -www > "$W/server.log" 2>&1 &
+  # platform: the binary itself, not openssl_bin: a backgrounded function is a subshell, and killing it leaves openssl
+  "$C/deps/openssl35/bin/openssl" s_server -quiet -accept "$port" -cert "$F/leaf.pem" -key "$F/leaf.key" -www > "$W/server.log" 2>&1 &
   srv=$!
   n=0
   while kill -0 "$srv" 2>/dev/null && [ "$n" -lt 50 ]; do
