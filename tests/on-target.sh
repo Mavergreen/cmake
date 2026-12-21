@@ -3,7 +3,9 @@
 #   usage: on-target.sh [VERSION]     checks the cmake pkg installed at /usr/local/mavergreen/cmake, which must be
 #          VERSION (<upstream>-mavericks.N), as the product promises it: the release's vm-test job installs the
 #          run's pkg in a 10.9 guest and runs this. With no VERSION it skips: the build host's cmake is not this build.
-#          MAVERGREEN_CMAKE_PREFIX replaces the prefix, to rehearse against a staged tree.
+#          Its deps/ must reach the installed openssl35 and ca-certs, and a real HTTPS download (Kitware's SHA-256
+#          list for the upstream release, from GitHub) must verify through them. MAVERGREEN_CMAKE_PREFIX replaces
+#          the prefix, to rehearse against a staged tree.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tests/lib/stock-cases.sh"
@@ -17,6 +19,16 @@ got="$(/usr/libexec/PlistBuddy -c 'Print :version' "$P/mavergreen.plist")"
 for b in cmake ctest cpack; do
   [ ! -e "/usr/local/mavergreen/bin/$b" ] || fail "the link farm must hold no bare $b, which would shadow the user's own"
 done
+for d in openssl35 ca-certs; do
+  [ "$(cd "$P/deps/$d" 2>/dev/null && pwd -P)" = "$(cd "$P/../$d" 2>/dev/null && pwd -P)" ] \
+    || fail "$P/deps/$d must reach the installed $d beside the prefix"
+done
 t="$(mktemp -d "${TMPDIR:-/tmp}/cmake-on-target.XXXXXX")"; trap 'rm -rf "$t"' EXIT INT TERM
 stock_cases "$P/bin/cmake" "${V%-mavericks.*}" "$t"
+U="${V%-mavericks.*}"
+printf '%s\n' "file(DOWNLOAD https://github.com/Kitware/CMake/releases/download/v$U/cmake-$U-SHA-256.txt \"$t/sums\" STATUS st)" \
+  'message("STATUS=${st}")' > "$t/https.cmake"
+out="$(unset SSL_CERT_FILE SSL_CERT_DIR; "$P/bin/cmake" -P "$t/https.cmake" 2>&1)" || true
+case "$out" in *'STATUS=0;'*) ;; *) fail "an HTTPS download through the installed openssl35 and ca-certs must verify: $out" ;; esac
+grep -q " cmake-$U.tar.gz\$" "$t/sums" || fail "the HTTPS download must be Kitware's SHA-256 list for $U"
 echo "PASS: on-target ($(sw_vers -productVersion), $V)"

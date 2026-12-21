@@ -77,7 +77,7 @@ jobs:
         if: needs.version-check.outputs.publish != 'yes'
         uses: actions/cache/restore@v6
         with:
-          key: cmake-slices-${{ hashFiles('UPSTREAM_VERSION', 'components/clang22/version', 'patches/**', 'build/*.sh') }}
+          key: cmake-slices-${{ hashFiles('UPSTREAM_VERSION', 'components/clang22/version', 'components/openssl35/version', 'patches/**', 'build/*.sh') }}
           path: |
             ${{ runner.temp }}/mm-build/mavergreen-cmake/slice-x86_64
             ${{ runner.temp }}/mm-build/mavergreen-cmake/slice-arm64
@@ -98,7 +98,7 @@ jobs:
       - if: steps.slices.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          key: cmake-slices-${{ hashFiles('UPSTREAM_VERSION', 'components/clang22/version', 'patches/**', 'build/*.sh') }}
+          key: cmake-slices-${{ hashFiles('UPSTREAM_VERSION', 'components/clang22/version', 'components/openssl35/version', 'patches/**', 'build/*.sh') }}
           path: |
             ${{ runner.temp }}/mm-build/mavergreen-cmake/slice-x86_64
             ${{ runner.temp }}/mm-build/mavergreen-cmake/slice-arm64
@@ -115,7 +115,7 @@ jobs:
           set -eu
           V="${{ needs.version-check.outputs.version }}"
           sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$V" --version "$V" \
-            --product CMake --min-os 10.9.5 --out dist/RELEASE_NOTES.md
+            --product CMake --min-os 10.9.5 --standalone "dist/cmake-$V-macos-universal.tar.gz" --out dist/RELEASE_NOTES.md
       - name: Record the declared state in the notes
         run: |
           set -eu
@@ -164,6 +164,7 @@ jobs:
           if-no-files-found: error
           path: |
             dist/*.pkg
+            dist/*.tar.gz
             dist/build-info-*.txt
             dist/RELEASE_NOTES.md
             dist/*.xml
@@ -189,7 +190,14 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v8
         with: { name: mavergreen-cmake, path: dist }
-      - name: Install the pkg on Mac OS X 10.9, run the on-target test and launch the updater
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+      - name: The products cmake requires, fetched for a bare 10.9 guest in the order it installs them
+        run: |
+          set -eu
+          set --
+          while read -r s p; do set -- "$@" "$s@$(cat "components/$s/version")"; done < packaging/cmake.standalone-bundled
+          sh "$SHIPYARD_SCRIPTS/install-products.sh" --fetch-to dist/deps "$@"
+      - name: On Mac OS X 10.9, prove the standalone archive with nothing installed, then install the pkg with its requires, run the on-target test and launch the updater
         uses: Mavergreen/mavericks-vm@v1
         env:
           CMAKE_FULL_VERSION: ${{ needs.version-check.outputs.version }}
@@ -201,7 +209,11 @@ jobs:
             set -eu
             sw_vers
             if [ -e /Library/Developer/CommandLineTools ]; then echo "this guest has the Command Line Tools"; else echo "this guest has no Command Line Tools"; fi
+            [ ! -e /usr/local/mavergreen/openssl35 ] && [ ! -e /usr/local/mavergreen/ca-certs ] || { echo "the guest must start without openssl35 or ca-certs, to prove the archive alone"; exit 1; }
+            sh tests/tls-trust.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz"
+            sh tests/archive-https.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz" "$CMAKE_FULL_VERSION"
             sudo -n true || { echo "the guest's user cannot sudo without a password, and installer needs root"; exit 1; }
+            while read -r p; do sudo installer -pkg "dist/deps/$p" -target /; done < dist/deps/install-order
             sudo installer -pkg "dist/cmake-$CMAKE_FULL_VERSION.pkg" -target /
             /usr/local/bin/mavergreen check
             sh tests/on-target.sh "$CMAKE_FULL_VERSION"
@@ -217,6 +229,22 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v8
         with: { name: mavergreen-cmake, path: dist }
+      - name: Prove the standalone archive's arm64 cmake before anything is installed
+        env:
+          CMAKE_FULL_VERSION: ${{ needs.version-check.outputs.version }}
+        run: |
+          set -eu
+          sh tests/tls-trust.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz"
+          sh tests/archive-https.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz" "$CMAKE_FULL_VERSION"
+      - name: The products cmake requires, at the versions it pins
+        id: requires
+        run: |
+          set -eu
+          l=""
+          while read -r s p; do l="$l $s@$(cat "components/$s/version")"; done < packaging/cmake.standalone-bundled
+          echo "products=${l# }" >> "$GITHUB_OUTPUT"
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+        with: { products: "${{ steps.requires.outputs.products }}" }
       - name: Install the pkg, run its arm64 cmake through the on-target test, and launch its updater
         env:
           CMAKE_FULL_VERSION: ${{ needs.version-check.outputs.version }}

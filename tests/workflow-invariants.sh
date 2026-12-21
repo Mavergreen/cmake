@@ -38,7 +38,7 @@ bi="$(step_if "$build" 'cmake-binaries.tar')"
 [ "$bi" = "github.event_name == 'workflow_dispatch'
 github.event_name == 'workflow_dispatch'" ] \
   || fail "the cmake-binaries tar and its upload run on workflow_dispatch alone, a release or a conversion proof dispatched on a branch, not on every push (got: $bi)"
-want="cmake-slices-\${{ hashFiles('UPSTREAM_VERSION', 'components/clang22/version', 'patches/**', 'build/*.sh') }}"
+want="cmake-slices-\${{ hashFiles('UPSTREAM_VERSION', 'components/clang22/version', 'components/openssl35/version', 'patches/**', 'build/*.sh') }}"
 keys="$(printf '%s\n' "$build" | sed -n 's/^ *key: //p' | sort -u)"
 [ "$keys" = "$want" ] && [ "$(printf '%s\n' "$build" | grep -c '^ *key: ')" = 2 ] \
   || fail "the slice cache's restore and save keys must both hash exactly this repo's CMake inputs (UPSTREAM_VERSION, components/clang22/version, patches/**, build/*.sh), so only they rebuild CMake (got '$keys')"
@@ -65,6 +65,26 @@ printf '%s\n' "$vm" | grep -q 'needs: \[version-check, build\]' || fail "vm-test
 printf '%s\n' "$vm" | grep -q 'installer -pkg "dist/cmake-$CMAKE_FULL_VERSION.pkg"' || fail "vm-test must install this run's pkg in the guest"
 printf '%s\n' "$vm" | grep -q 'sh tests/on-target.sh "$CMAKE_FULL_VERSION"' || fail "vm-test must run tests/on-target.sh against the installed version: it is the only run of the x86_64 cmake"
 printf '%s\n' "$vm" | grep -q 'packages: write' || fail "vm-test needs packages: write for mavericks-vm's shared guest cache"
+# spec: README.md "Standalone archive" -- the archive is proven on a 10.9 guest with nothing installed, then the pkg
+#       with the products it requires, installed in the order install-products.sh plans
+printf '%s\n' "$vm" | grep -q 'install-products.sh" --fetch-to dist/deps "$@"' || fail "vm-test must fetch cmake's requires for the guest with install-products.sh --fetch-to"
+printf '%s\n' "$vm" | grep -q 'sh tests/tls-trust.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz"' || fail "vm-test must run tests/tls-trust.sh on the archive"
+printf '%s\n' "$vm" | grep -q 'dist/deps/install-order' || fail "vm-test must install the requires in dist/deps/install-order before cmake's pkg"
+[ "$(printf '%s\n' "$vm" | grep -n 'tls-trust.sh' | cut -d: -f1)" -lt "$(printf '%s\n' "$vm" | grep -n 'install-order' | cut -d: -f1)" ] \
+  || fail "vm-test must prove the archive before anything is installed"
+ms="$(job modern-smoke)"
+printf '%s\n' "$ms" | grep -q 'products: "${{ steps.requires.outputs.products }}"' || fail "modern-smoke must install cmake's requires through install@v1's products"
+printf '%s\n' "$ms" | grep -q 'sh tests/tls-trust.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz"' || fail "modern-smoke must run tests/tls-trust.sh on the archive"
+printf '%s\n' "$vm" | grep -q 'sh tests/archive-https.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz" "$CMAKE_FULL_VERSION"' \
+  || fail "vm-test must download through the archive's bundled store with tests/archive-https.sh"
+printf '%s\n' "$ms" | grep -q 'sh tests/archive-https.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz" "$CMAKE_FULL_VERSION"' \
+  || fail "modern-smoke must download through the archive's bundled store with tests/archive-https.sh"
+[ "$(printf '%s\n' "$vm" | grep -n 'archive-https.sh' | cut -d: -f1)" -lt "$(printf '%s\n' "$vm" | grep -n 'install-order' | cut -d: -f1)" ] \
+  || fail "vm-test must download through the archive before anything is installed"
+[ "$(printf '%s\n' "$ms" | grep -n 'archive-https.sh' | cut -d: -f1)" -lt "$(printf '%s\n' "$ms" | grep -n 'Mavergreen/shipyard/.github/actions/install@v1' | cut -d: -f1)" ] \
+  || fail "modern-smoke must download through the archive before install@v1 installs its requires"
+grep -q 'dist/\*.tar.gz' "$R" || fail "the build job must upload the standalone archive"
+grep -q -- '--standalone "dist/cmake-$V-macos-universal.tar.gz"' "$R" || fail "the release notes must describe the standalone archive"
 printf '%s\n' "$vm" | grep -q 'sh build/launch-updater.sh' || fail "vm-test must launch the Linux-built updater on 10.9"
 ms="$(job modern-smoke)"
 printf '%s\n' "$ms" | grep -q 'needs: \[version-check, build\]' || fail "modern-smoke must test the pkg the build job made"
