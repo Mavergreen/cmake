@@ -1,7 +1,7 @@
 # platform: macOS-only -- runs a Mac cmake
 #   usage: . tests/lib/stock-cases.sh; stock_cases CMAKE VERSION SCRATCH
-#          checks what the product promises of any one cmake binary: it reports VERSION, refuses HTTPS
-#          downloads, configures FetchContent from local sources, and searches no family paths. Writes
+#          checks what the product promises of any one cmake binary: it reports VERSION, speaks HTTPS (an
+#          unresolvable host fails on its name, never as an unsupported protocol), configures FetchContent from local sources, and searches no family paths. Writes
 #          only under SCRATCH; reports through the caller's fail().
 stock_cases() {
   _sc_c="$1"; _sc_v="$2"; _sc_t="$3"
@@ -15,7 +15,10 @@ stock_cases() {
   printf '%s\n' 'file(DOWNLOAD https://example.invalid/x "${CMAKE_CURRENT_LIST_DIR}/x" STATUS st)' \
     'message("STATUS=${st}")' > "$_sc_t/https.cmake"
   _sc_out="$(_sc_run -P "$_sc_t/https.cmake" 2>&1)"
-  case "$_sc_out" in *'STATUS=1;"Unsupported protocol"'*) ;; *) fail "file(DOWNLOAD https://...) must report Unsupported protocol, the documented limit (got: $_sc_out)" ;; esac
+  case "$_sc_out" in
+    *'STATUS=0;'*) fail "file(DOWNLOAD https://example.invalid/...) cannot succeed (got: $_sc_out)" ;;
+    *'Unsupported protocol'*) fail "file(DOWNLOAD https://...) must speak HTTPS, but reports Unsupported protocol (got: $_sc_out)" ;;
+  esac
 
   mkdir "$_sc_t/dep" "$_sc_t/proj"
   printf '%s\n' 'cmake_minimum_required(VERSION 3.16)' 'project(dep NONE)' 'message(STATUS "dep-configured")' > "$_sc_t/dep/CMakeLists.txt"
@@ -23,8 +26,8 @@ stock_cases() {
   #           directly, with no sub-build to run it (vm-test run 39431982834)
   printf '%s\n' 'cmake_minimum_required(VERSION 3.30)' 'project(fc NONE)' 'include(FetchContent)' \
     'FetchContent_Declare(dep URL https://example.invalid/dep.tar.gz)' 'FetchContent_MakeAvailable(dep)' > "$_sc_t/proj/CMakeLists.txt"
-  _sc_run -S "$_sc_t/proj" -B "$_sc_t/b-online" -DCMAKE_MAKE_PROGRAM=/usr/bin/false > "$_sc_t/online.out" 2>&1 && fail "a FetchContent download over HTTPS must fail, or the README's limit is wrong"
-  grep -q 'Unsupported protocol' "$_sc_t/online.out" || fail "the failed FetchContent download must say Unsupported protocol: $(cat "$_sc_t/online.out")"
+  _sc_run -S "$_sc_t/proj" -B "$_sc_t/b-online" -DCMAKE_MAKE_PROGRAM=/usr/bin/false > "$_sc_t/online.out" 2>&1 && fail "a FetchContent download from example.invalid cannot succeed"
+  ! grep -q 'Unsupported protocol' "$_sc_t/online.out" || fail "FetchContent must speak HTTPS, but says Unsupported protocol: $(cat "$_sc_t/online.out")"
   _sc_out="$(_sc_run -S "$_sc_t/proj" -B "$_sc_t/b-srcdir" -DFETCHCONTENT_SOURCE_DIR_DEP="$_sc_t/dep" 2>&1)" \
     || fail "FetchContent must configure with FETCHCONTENT_SOURCE_DIR_DEP set: $_sc_out"
   case "$_sc_out" in *dep-configured*) ;; *) fail "FETCHCONTENT_SOURCE_DIR_DEP must reach the dependency: $_sc_out" ;; esac

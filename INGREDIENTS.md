@@ -79,7 +79,7 @@ arm64 slice. Publishing waits for both.
 
 ## Trust
 
-- trust: none: its bundled curl is built without TLS
+- trust: mavergreen-trust 1 and 2: tests/tls-trust.sh
 
 ## Conformance deviations
 
