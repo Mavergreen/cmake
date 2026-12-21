@@ -6,6 +6,8 @@ The *own upstream* is Kitware's CMake; an ingredient is anything else the artifa
 | Ingredient | Pinned in | Renovate | On a bump |
 |---|---|---|---|
 | CMake source (own upstream), with the libraries it bundles (curl, libarchive, libuv, zlib and others; their licences install under `doc/cmake-4.4`) | `UPSTREAM_VERSION` | ✅ `github-releases` on `Kitware/CMake` | cuts `<ver>-mavericks.1` |
+| openssl35 (libssl and libcrypto: the bundled curl links them through `@executable_path/../deps/openssl35/lib`; the standalone archive bundles openssl35's own `macos-universal` archive there, and the pkg requires the product) | `components/openssl35/version` | ✅ `github-releases` on `Mavergreen/openssl-35`, `-mavericks.N` versioning; the archive is verified against the release's `SHA256SUMS` | repackage → `-mavericks.(N+1)` |
+| ca-certs (the trust openssl35 reads; the standalone archive bundles ca-certs' own archive at `deps/ca-certs`, and the pkg requires the product) | `components/ca-certs/version` | ✅ `github-releases` on `Mavergreen/ca-certs`, `-mavericks.N` versioning; verified against the release's `SHA256SUMS` | repackage → `-mavericks.(N+1)` |
 | clang22 N−1 (compiler, linker, Mach-O tools; the x86_64 slice's static libc++; builds the updater too) | `components/clang22/version`, plus the Linux archive's digest in `components/clang22/linux-sha256` | ✅ `github-releases` on `Mavergreen/clang-22`, `-mavericks.N` versioning; the pins bot (`.github/workflows/pins-bot.yml`) verifies the new release's Linux archive against its `SHA256SUMS` and writes `linux-sha256` on Renovate's branch | repackage → `-mavericks.(N+1)` |
 | Recaulk (`librecaulk.a`, linked by clang22 N−1's `clang.cfg`; x86_64 only: `clock_gettime` and kin for libc++'s chrono) | `components/clang22/version` (moves with clang22) | ✅ via the clang22 pin | repackage → `-mavericks.(N+1)` |
 | MacOSX10.9 and MacOSX11.3 SDKs | shipyard `fetch_sdk.sh` (pinned by hash) | ✅ moves with shipyard `@v1` | moving tag |
@@ -56,6 +58,8 @@ arm64 slice. Publishing waits for both.
 
 - upstream: UPSTREAM_VERSION
 - clang22: components/clang22/version
+- openssl35: components/openssl35/version
+- ca-certs: components/ca-certs/version
 
 ## Trust
 

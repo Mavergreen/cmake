@@ -10,9 +10,9 @@ CL="$(sh "$ROOT/build/fetch-clang22.sh")"
 SP="$(sh "$SHIPYARD_SCRIPTS/fetch_sparkle_framework.sh")/Versions/A/Sparkle"
 [ "$("$CL/bin/llvm-lipo" -info "$SP" | sed -n 's/.*: //p' | xargs)" = "x86_64 arm64" ] \
   || fail "the fixture needs a two-slice Mach-O, and the pinned Sparkle is no longer one"
-mkdir -p "$t/repo/build" "$t/repo/components/clang22" "$t/tree/bin" "$t/app/Contents/MacOS"
+mkdir -p "$t/repo/build" "$t/tree/bin" "$t/app/Contents/MacOS"
 cp "$ROOT"/build/*.sh "$t/repo/build/"; cp "$ROOT/UPSTREAM_VERSION" "$t/repo/"
-cp "$ROOT/components/clang22/version" "$t/repo/components/clang22/"
+cp -R "$ROOT/components" "$t/repo/"
 for b in cmake ctest cpack; do cp "$SP" "$t/tree/bin/$b"; done
 "$CL/bin/llvm-lipo" -thin x86_64 "$SP" -output "$t/app/Contents/MacOS/cmake-updater"
 printf '#!/bin/sh\necho %s\n' "$CL" > "$t/repo/build/fetch-clang22.sh"
