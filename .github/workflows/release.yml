@@ -213,7 +213,7 @@ jobs:
             sh tests/tls-trust.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz"
             sh tests/archive-https.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz" "$CMAKE_FULL_VERSION"
             sudo -n true || { echo "the guest's user cannot sudo without a password, and installer needs root"; exit 1; }
-            while read -r p; do sudo installer -pkg "dist/deps/$p" -target /; done < dist/deps/install-order
+            sh dist/deps/install.sh
             sudo installer -pkg "dist/cmake-$CMAKE_FULL_VERSION.pkg" -target /
             /usr/local/bin/mavergreen check
             sh tests/on-target.sh "$CMAKE_FULL_VERSION"

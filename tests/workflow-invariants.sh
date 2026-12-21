@@ -69,8 +69,12 @@ printf '%s\n' "$vm" | grep -q 'packages: write' || fail "vm-test needs packages:
 #       with the products it requires, installed in the order install-products.sh plans
 printf '%s\n' "$vm" | grep -q 'install-products.sh" --fetch-to dist/deps "$@"' || fail "vm-test must fetch cmake's requires for the guest with install-products.sh --fetch-to"
 printf '%s\n' "$vm" | grep -q 'sh tests/tls-trust.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz"' || fail "vm-test must run tests/tls-trust.sh on the archive"
-printf '%s\n' "$vm" | grep -q 'dist/deps/install-order' || fail "vm-test must install the requires in dist/deps/install-order before cmake's pkg"
-[ "$(printf '%s\n' "$vm" | grep -n 'tls-trust.sh' | cut -d: -f1)" -lt "$(printf '%s\n' "$vm" | grep -n 'install-order' | cut -d: -f1)" ] \
+# spec: shipyard's install-products.sh -- --fetch-to writes DEST/install.sh, which installs the requires in order
+printf '%s\n' "$vm" | grep -q '^ *sh dist/deps/install.sh$' \
+  || fail "vm-test must install the requires with the dist/deps/install.sh that install-products.sh --fetch-to writes"
+[ "$(printf '%s\n' "$vm" | grep -n 'sh dist/deps/install.sh' | cut -d: -f1)" -lt "$(printf '%s\n' "$vm" | grep -n 'installer -pkg "dist/cmake-' | cut -d: -f1)" ] \
+  || fail "vm-test must install the requires before cmake's pkg, whose preinstall refuses without them"
+[ "$(printf '%s\n' "$vm" | grep -n 'tls-trust.sh' | cut -d: -f1)" -lt "$(printf '%s\n' "$vm" | grep -n 'dist/deps/install.sh' | cut -d: -f1)" ] \
   || fail "vm-test must prove the archive before anything is installed"
 ms="$(job modern-smoke)"
 printf '%s\n' "$ms" | grep -q 'products: "${{ steps.requires.outputs.products }}"' || fail "modern-smoke must install cmake's requires through install@v1's products"
@@ -79,7 +83,7 @@ printf '%s\n' "$vm" | grep -q 'sh tests/archive-https.sh "dist/cmake-$CMAKE_FULL
   || fail "vm-test must download through the archive's bundled store with tests/archive-https.sh"
 printf '%s\n' "$ms" | grep -q 'sh tests/archive-https.sh "dist/cmake-$CMAKE_FULL_VERSION-macos-universal.tar.gz" "$CMAKE_FULL_VERSION"' \
   || fail "modern-smoke must download through the archive's bundled store with tests/archive-https.sh"
-[ "$(printf '%s\n' "$vm" | grep -n 'archive-https.sh' | cut -d: -f1)" -lt "$(printf '%s\n' "$vm" | grep -n 'install-order' | cut -d: -f1)" ] \
+[ "$(printf '%s\n' "$vm" | grep -n 'archive-https.sh' | cut -d: -f1)" -lt "$(printf '%s\n' "$vm" | grep -n 'dist/deps/install.sh' | cut -d: -f1)" ] \
   || fail "vm-test must download through the archive before anything is installed"
 [ "$(printf '%s\n' "$ms" | grep -n 'archive-https.sh' | cut -d: -f1)" -lt "$(printf '%s\n' "$ms" | grep -n 'Mavergreen/shipyard/.github/actions/install@v1' | cut -d: -f1)" ] \
   || fail "modern-smoke must download through the archive before install@v1 installs its requires"
