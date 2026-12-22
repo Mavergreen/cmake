@@ -23,11 +23,8 @@ own file vouches for a version nobody here has seen yet, so a Renovate bump need
 
 ## Source changes
 
-Five, in `patches/cmake/`:
+Four, in `patches/cmake/`:
 
-- `0001-libuv-darwin-mmsg-needs-10.10.patch`: CMake's bundled libuv gates its batched UDP path on 10.7, but
-  `recvmsg_x`/`sendmsg_x` arrived in 10.10. It is filed upstream. Delete it when a CMake release carries
-  the fix.
 - `0002-cmcurl-openssl-without-sectrust.patch`: the bundled curl turns on Apple's verifier (SecTrust)
   whenever it uses OpenSSL on Apple, which would take trust decisions away from openssl35's default store.
   Keep it while cmcurl forces SecTrust under OpenSSL.
